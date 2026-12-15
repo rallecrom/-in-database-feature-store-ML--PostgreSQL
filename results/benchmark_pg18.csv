@@ -1,0 +1,7 @@
+postgres,test,n,mean_ms,p50_ms,p95_ms
+18.3,"online: SQL, PK-индекс",1000,0.389,0.348,0.675
+18.3,"online: SQL, без индекса (seq scan)",1000,1.192,1.114,2.223
+18.3,online: fs.get_online_features(),1000,0.873,0.762,1.887
+18.3,"PIT build_training_set, 1000 меток",1,29.6,29.6,29.6
+18.3,"PIT build_training_set, 10000 меток",1,157.6,157.6,157.6
+18.3,"PIT build_training_set, 449468 меток",1,8088.8,8088.8,8088.8
