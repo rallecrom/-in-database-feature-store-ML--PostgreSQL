@@ -1,4 +1,3 @@
-"""Генерация синтетических данных антифрода: транзакции, метки и история признаков."""
 from __future__ import annotations
 
 import numpy as np
@@ -14,25 +13,24 @@ FEATURES = {
 
 
 def generate_transactions(n_customers: int = 1000, days: int = 37, seed: int = 42,
-                          start: str | None = None) -> pd.DataFrame:
+                            start: str | None = None) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     # по умолчанию данные заканчиваются «сегодня», чтобы TTL онлайн-признаков не истёк
     t0 = (pd.Timestamp(start, tz="UTC") if start else
-          pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=days))
+            pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=days))
     rows = []
-    base_amount = rng.lognormal(mean=3.8, sigma=0.5, size=n_customers)   # типичный чек клиента
-    rate = rng.uniform(1.5, 4.5, size=n_customers)                       # транзакций в день
+    base_amount = rng.lognormal(mean=3.8, sigma=0.5, size=n_customers)
+    rate = rng.uniform(1.5, 4.5, size=n_customers)
     for c in range(n_customers):
         n = rng.poisson(rate[c] * days)
         ts = t0 + pd.to_timedelta(rng.uniform(0, days * 86400, n), unit="s")
         amount = rng.lognormal(np.log(base_amount[c]), 0.6, n)
         merchant = rng.integers(0, 40, n)
         rows.append(pd.DataFrame({"entity_id": c, "event_ts": ts, "amount": amount,
-                                  "merchant_id": merchant}))
+                                    "merchant_id": merchant}))
     tx = pd.concat(rows, ignore_index=True).sort_values("event_ts").reset_index(drop=True)
     tx.insert(0, "txn_id", np.arange(1, len(tx) + 1))
 
-    # мошенничество: «взломанные» счета и серия крупных ночных операций
     hour = tx["event_ts"].dt.hour
     night = hour.between(0, 5)
     victims = rng.random(n_customers) < 0.06
@@ -40,12 +38,11 @@ def generate_transactions(n_customers: int = 1000, days: int = 37, seed: int = 4
     fraud = rng.random(len(tx)) < np.clip(p, 0, 0.9)
     tx["is_fraud"] = fraud
     tx.loc[fraud, "amount"] *= rng.uniform(3, 8, fraud.sum())
-    tx.loc[fraud, "merchant_id"] = rng.integers(40, 80, fraud.sum())      # новые мерчанты
+    tx.loc[fraud, "merchant_id"] = rng.integers(40, 80, fraud.sum())
     return tx
 
 
 def compute_feature_history(tx: pd.DataFrame, first_snapshot_day: int = 7) -> pd.DataFrame:
-    """Ежедневные снимки признаков за окно 7 суток (на 00:00 UTC каждого дня)."""
     t0 = tx["event_ts"].min().normalize()
     last = tx["event_ts"].max().normalize()
     snaps = pd.date_range(t0 + pd.Timedelta(days=first_snapshot_day), last, freq="D")

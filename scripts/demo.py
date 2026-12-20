@@ -1,8 +1,3 @@
-"""Пошаговая демонстрация feature store: для видео и скриншотов.
-
-Запуск:  python scripts/demo.py [--dsn "host=... dbname=featurestore user=... password=..."]
-Ключ --pause останавливает демонстрацию после каждого шага (нажмите Enter) — удобно для записи видео.
-"""
 from __future__ import annotations
 
 import argparse
@@ -16,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fsclient import FeatureStore  # noqa: E402
 from generate_data import (FEATURES, compute_feature_history,  # noqa: E402
-                           generate_transactions, make_labels)
+                            generate_transactions, make_labels)
 from run_pipeline import evaluate, model_matrix  # noqa: E402
 
 GROUP = "txn_features"
@@ -54,9 +49,9 @@ def main() -> None:
     tx = generate_transactions(a.customers)
     hist, labels = compute_feature_history(tx), make_labels(tx)
     print(f"Транзакций: {len(tx)}, снимков признаков: {len(hist)}, "
-          f"доля мошенничества: {tx.is_fraud.mean():.2%}")
+            f"доля мошенничества: {tx.is_fraud.mean():.2%}")
     fs.register_group(GROUP, "customer", FEATURES, ttl="10 days",
-                      description="Агрегаты по транзакциям клиента за 7 суток")
+                        description="Агрегаты по транзакциям клиента за 7 суток")
     fs.ingest(GROUP, hist)
     fs.conn.execute("DROP SCHEMA IF EXISTS demo CASCADE")
     fs.conn.execute("CREATE SCHEMA demo")
@@ -82,13 +77,13 @@ def main() -> None:
     pit = fs.build_training_set(GROUP, "demo.labels", "demo.train_pit")
     leaky = fs.build_training_set(GROUP, "demo.labels", "demo.train_leaky", leaky=True)
     print(f"Строк в выборке: {len(pit)}; без значений признака (нет подходящего "
-          f"значения или оно старше TTL): {int(pit[feats].isna().any(axis=1).sum())}")
+            f"значения или оно старше TTL): {int(pit[feats].isna().any(axis=1).sum())}")
     print("\nОперации, для которых «наивное» соединение подставило значение из будущего "
-          "(max_amount_7d):")
+            "(max_amount_7d):")
     show(fs.query_df("""
         SELECT p.txn_id, p.entity_id, p.event_ts::date AS day,
-               round(p.max_amount_7d::numeric, 1) AS pit_max,
-               round(l.max_amount_7d::numeric, 1) AS leaky_max
+                round(p.max_amount_7d::numeric, 1) AS pit_max,
+                round(l.max_amount_7d::numeric, 1) AS leaky_max
         FROM demo.train_pit p JOIN demo.train_leaky l USING (txn_id)
         WHERE p.max_amount_7d IS DISTINCT FROM l.max_amount_7d
         ORDER BY p.event_ts LIMIT 8"""))
@@ -102,7 +97,7 @@ def main() -> None:
     r_leak = evaluate(leaky.dropna(subset=feats), feats, split_ts)
     print(f"PIT:   ROC-AUC = {r['roc_auc']:.3f}, PR-AUC = {r['pr_auc']:.3f}")
     print(f"Leaky: ROC-AUC = {r_leak['roc_auc']:.3f}, PR-AUC = {r_leak['pr_auc']:.3f}"
-          "  (оценка получена на данных с утечкой)")
+            "  (оценка получена на данных с утечкой)")
     wait()
 
     # ---------------------------------------------------------------- 5

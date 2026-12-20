@@ -1,7 +1,3 @@
-"""Сквозной пример: данные -> feature store -> обучающая выборка -> модель -> онлайн-предсказание.
-
-Запуск:  python scripts/run_pipeline.py [--dsn postgresql://...] [--customers 1000]
-"""
 from __future__ import annotations
 
 import argparse
@@ -18,14 +14,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fsclient import FeatureStore  # noqa: E402
 from generate_data import (FEATURES, compute_feature_history,  # noqa: E402
-                           generate_transactions, make_labels)
+                            generate_transactions, make_labels)
 
 GROUP = "txn_features"
 
 
 def model_matrix(df: pd.DataFrame, feats: list[str]) -> pd.DataFrame:
     X = df[["amount"] + feats].copy()
-    X["amount_to_avg"] = X["amount"] / X["avg_amount_7d"].clip(lower=1e-6)   # отношение к норме клиента
+    X["amount_to_avg"] = X["amount"] / X["avg_amount_7d"].clip(lower=1e-6)
     return X.fillna(0)
 
 
@@ -53,11 +49,11 @@ def main() -> None:
     tx = generate_transactions(a.customers)
     hist, labels = compute_feature_history(tx), make_labels(tx)
     print(f"   транзакций: {len(tx)}, снимков признаков: {len(hist)}, "
-          f"доля мошенничества: {tx.is_fraud.mean():.3%}")
+            f"доля мошенничества: {tx.is_fraud.mean():.3%}")
 
     print("2. Регистрация группы признаков и загрузка истории")
     fs.register_group(GROUP, "customer", FEATURES, ttl="10 days",
-                      description="Агрегаты по транзакциям клиента за 7 суток")
+                        description="Агрегаты по транзакциям клиента за 7 суток")
     fs.ingest(GROUP, hist)
     fs.conn.execute("DROP SCHEMA IF EXISTS demo CASCADE")
     fs.conn.execute("CREATE SCHEMA demo")
@@ -78,7 +74,7 @@ def main() -> None:
     r_leak = evaluate(leaky.dropna(subset=feats), feats, split_ts)
     print(f"   PIT:   ROC-AUC={r_pit['roc_auc']:.3f}  PR-AUC={r_pit['pr_auc']:.3f}")
     print(f"   Leaky: ROC-AUC={r_leak['roc_auc']:.3f}  PR-AUC={r_leak['pr_auc']:.3f}  "
-          "(завышено из-за утечки из будущего)")
+            "(завышено из-за утечки из будущего)")
 
     print("4. Материализация online и предсказание")
     n = fs.materialize(GROUP)

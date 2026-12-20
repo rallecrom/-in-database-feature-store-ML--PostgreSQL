@@ -1,4 +1,3 @@
-"""Python-клиент для in-database feature store на PostgreSQL."""
 from __future__ import annotations
 
 import io
@@ -16,7 +15,6 @@ DEFAULT_DSN = "postgresql://postgres:postgres@localhost:5432/featurestore"
 
 
 def get_dsn(cli_value: str | None = None) -> str:
-    """DSN: аргумент командной строки > переменная FS_DSN > значение по умолчанию."""
     return cli_value or os.environ.get("FS_DSN") or DEFAULT_DSN
 
 
@@ -45,7 +43,7 @@ class FeatureStore:
 
     # ---------- метаданные ----------
     def register_group(self, name: str, entity: str, features: dict[str, str],
-                       ttl: str | None = None, description: str | None = None) -> int:
+                        ttl: str | None = None, description: str | None = None) -> int:
         row = self.conn.execute(
             "SELECT fs.register_feature_group(%s, %s, %s::jsonb, %s::interval, %s)",
             (name, entity, json.dumps(features), ttl, description),
@@ -55,8 +53,8 @@ class FeatureStore:
     def feature_names(self, group: str) -> list[str]:
         rows = self.conn.execute(
             """SELECT d.feature_name FROM fs.feature_definition d
-               JOIN fs.feature_group g USING (group_id)
-               WHERE g.group_name = %s ORDER BY d.feature_id""", (group,)).fetchall()
+                JOIN fs.feature_group g USING (group_id)
+                WHERE g.group_name = %s ORDER BY d.feature_id""", (group,)).fetchall()
         return [r[0] for r in rows]
 
     # ---------- загрузка ----------
@@ -84,8 +82,8 @@ class FeatureStore:
 
     # ---------- offline / online ----------
     def build_training_set(self, group: str, labels_table: str, out_table: str,
-                           features: Sequence[str] | None = None,
-                           leaky: bool = False) -> pd.DataFrame:
+                            features: Sequence[str] | None = None,
+                            leaky: bool = False) -> pd.DataFrame:
         self.conn.execute(f"DROP TABLE IF EXISTS {out_table}")
         self.conn.execute(
             "SELECT fs.build_training_set(%s, %s, %s, %s, %s)",
@@ -101,9 +99,9 @@ class FeatureStore:
         schema, _, name = table.rpartition(".")
         rows = self.conn.execute(
             """SELECT column_name FROM information_schema.columns
-               WHERE table_schema = coalesce(nullif(%s, ''), current_schema())
-                 AND table_name = %s
-               ORDER BY ordinal_position""", (schema, name)).fetchall()
+                WHERE table_schema = coalesce(nullif(%s, ''), current_schema())
+                    AND table_name = %s
+                ORDER BY ordinal_position""", (schema, name)).fetchall()
         return [r[0] for r in rows]
 
     def materialize(self, group: str, commit: bool = True) -> int:
@@ -119,7 +117,7 @@ class FeatureStore:
     def quality_report(self, group: str) -> pd.DataFrame:
         return self.query_df(
             """SELECT feature, total_rows, null_rows, null_share, min_value, max_value
-               FROM fs.data_quality_report(%s)""", (group,))
+                FROM fs.data_quality_report(%s)""", (group,))
 
     def query_df(self, query, params: tuple | None = None) -> pd.DataFrame:
         with self.conn.cursor() as cur:

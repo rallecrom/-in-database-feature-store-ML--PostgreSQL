@@ -1,4 +1,3 @@
-"""Бенчмарки: латентность online-чтения (с индексом и без) и время сборки PIT-выборки."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fsclient import FeatureStore  # noqa: E402
 from generate_data import (FEATURES, compute_feature_history,  # noqa: E402
-                           generate_transactions, make_labels)
+                            generate_transactions, make_labels)
 
 OUT = Path(__file__).resolve().parent.parent / "results"
 
@@ -55,7 +54,6 @@ def main() -> None:
     fs.materialize("txn_features")
     rows = []
 
-    # --- online: с индексом (PK) и без ---
     cols = ", ".join(["entity_id", "event_ts"] + fs.feature_names("txn_features"))
     fs.conn.execute("DROP TABLE IF EXISTS fs_data.online_noidx")
     fs.conn.execute(f"CREATE TABLE fs_data.online_noidx AS SELECT {cols} FROM fs_data.txn_features_online")
@@ -70,12 +68,11 @@ def main() -> None:
         ("online: SQL, PK-индекс", lambda: fs.conn.execute(q_idx, (next(it),)).fetchone()),
         ("online: SQL, без индекса (seq scan)", lambda: fs.conn.execute(q_no, (next(it),)).fetchone()),
         ("online: fs.get_online_features()",
-         lambda: fs.get_online_features("txn_features", next(it))),
+        lambda: fs.get_online_features("txn_features", next(it))),
     ]:
         it = iter(ids * 3)
         rows.append(summary(name, timeit_ms(fn, 1000)))
 
-    # --- offline: время сборки PIT-выборки ---
     for n in (1000, 10000, len(labels)):
         fs.conn.execute("DROP TABLE IF EXISTS demo.l_sub")
         fs.conn.execute(
@@ -87,7 +84,7 @@ def main() -> None:
         fs.conn.commit()
         ms = (time.perf_counter() - t) * 1000
         rows.append({"test": f"PIT build_training_set, {n} меток", "n": 1,
-                     "mean_ms": round(ms, 1), "p50_ms": round(ms, 1), "p95_ms": round(ms, 1)})
+                    "mean_ms": round(ms, 1), "p50_ms": round(ms, 1), "p95_ms": round(ms, 1)})
 
     df = pd.DataFrame(rows)
     df.insert(0, "postgres", ver)
