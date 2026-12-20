@@ -7,6 +7,23 @@ LANGUAGE sql IMMUTABLE AS $$
     FROM unnest(parse_ident(p_name)) WITH ORDINALITY AS t(part, ord)
 $$;
 
+-- Строка группы признаков по имени (ошибка, если группы нет)
+CREATE OR REPLACE FUNCTION fs._group(p_group text) RETURNS fs.feature_group
+LANGUAGE plpgsql STABLE AS $$
+DECLARE
+    g fs.feature_group%ROWTYPE;
+BEGIN
+    SELECT group_id, group_name, entity_name, version, ttl, description,
+           offline_table, online_table, created_at
+      INTO g
+      FROM fs.feature_group
+     WHERE group_name = p_group;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'feature group % not found', p_group;
+    END IF;
+    RETURN g;
+END $$;
+
 -- Регистрация группы признаков и создание таблиц offline / online
 -- p_features: {"имя_признака": "тип", ...}
 CREATE OR REPLACE FUNCTION fs.register_feature_group(
@@ -70,8 +87,7 @@ DECLARE
     v_n       bigint;
     t0        timestamptz := clock_timestamp();
 BEGIN
-    SELECT * INTO g FROM fs.feature_group WHERE group_name = p_group;
-    IF NOT FOUND THEN RAISE EXCEPTION 'feature group % not found', p_group; END IF;
+    g := fs._group(p_group);
 
     SELECT string_agg(quote_ident(feature_name), ', ' ORDER BY feature_id),
            string_agg(format('%1$I = EXCLUDED.%1$I', feature_name), ', ' ORDER BY feature_id)
@@ -103,8 +119,7 @@ DECLARE
     g fs.feature_group%ROWTYPE;
     r jsonb;
 BEGIN
-    SELECT * INTO g FROM fs.feature_group WHERE group_name = p_group;
-    IF NOT FOUND THEN RAISE EXCEPTION 'feature group % not found', p_group; END IF;
+    g := fs._group(p_group);
 
     EXECUTE format(
         'SELECT to_jsonb(t) FROM %s t
@@ -132,15 +147,23 @@ DECLARE
     g         fs.feature_group%ROWTYPE;
     v_inner   text;
     v_outer   text;
+    v_labels  text;
     v_cond    text;
     v_n       bigint;
     t0        timestamptz := clock_timestamp();
 BEGIN
-    SELECT * INTO g FROM fs.feature_group WHERE group_name = p_group;
-    IF NOT FOUND THEN RAISE EXCEPTION 'feature group % not found', p_group; END IF;
+    g := fs._group(p_group);
     IF to_regclass(p_labels) IS NULL THEN
         RAISE EXCEPTION 'labels table % not found', p_labels;
     END IF;
+
+    -- столбцы таблицы меток перечисляются явно
+    SELECT string_agg(format('l.%I', a.attname), ', ' ORDER BY a.attnum)
+      INTO v_labels
+      FROM pg_attribute AS a
+     WHERE a.attrelid = to_regclass(p_labels)
+       AND a.attnum > 0
+       AND NOT a.attisdropped;
 
     SELECT string_agg(format('o.%I', feature_name), ', ' ORDER BY feature_id),
            string_agg(format('f.%I', feature_name), ', ' ORDER BY feature_id)
@@ -160,19 +183,18 @@ BEGIN
 
     EXECUTE format($q$
         CREATE TABLE %1$s AS
-        SELECT l.*, %2$s
+        SELECT %7$s, %2$s
         FROM %3$s AS l
         LEFT JOIN LATERAL (
             SELECT %4$s
             FROM %5$s AS o
             WHERE %6$s
-            ORDER BY o.event_ts %7$s
+            ORDER BY o.event_ts DESC
             LIMIT 1
         ) AS f ON true
         $q$,
         fs._qual(p_out), v_outer, fs._qual(p_labels), v_inner,
-        fs._qual(g.offline_table), v_cond,
-        'DESC');
+        fs._qual(g.offline_table), v_cond, v_labels);
     GET DIAGNOSTICS v_n = ROW_COUNT;
 
     INSERT INTO fs.operation_log(group_name, operation, rows_affected, duration_ms)
@@ -191,8 +213,7 @@ DECLARE
     g fs.feature_group%ROWTYPE;
     d record;
 BEGIN
-    SELECT * INTO g FROM fs.feature_group WHERE group_name = p_group;
-    IF NOT FOUND THEN RAISE EXCEPTION 'feature group % not found', p_group; END IF;
+    g := fs._group(p_group);
 
     FOR d IN SELECT feature_name, dtype FROM fs.feature_definition
               WHERE group_id = g.group_id ORDER BY feature_id LOOP

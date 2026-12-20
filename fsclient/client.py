@@ -91,7 +91,20 @@ class FeatureStore:
             "SELECT fs.build_training_set(%s, %s, %s, %s, %s)",
             (group, labels_table, out_table, list(features) if features else None, leaky))
         self.conn.commit()
-        return self.query_df(f"SELECT * FROM {out_table}")
+        schema, _, name = out_table.rpartition(".")
+        table = sql.Identifier(schema, name) if schema else sql.Identifier(name)
+        cols = sql.SQL(", ").join(sql.Identifier(c) for c in self._columns(out_table))
+        return self.query_df(sql.SQL("SELECT {} FROM {}").format(cols, table))
+
+    def _columns(self, table: str) -> list[str]:
+        """Имена столбцов таблицы в порядке их объявления."""
+        schema, _, name = table.rpartition(".")
+        rows = self.conn.execute(
+            """SELECT column_name FROM information_schema.columns
+               WHERE table_schema = coalesce(nullif(%s, ''), current_schema())
+                 AND table_name = %s
+               ORDER BY ordinal_position""", (schema, name)).fetchall()
+        return [r[0] for r in rows]
 
     def materialize(self, group: str, commit: bool = True) -> int:
         n = self.conn.execute("SELECT fs.materialize_online(%s)", (group,)).fetchone()[0]
@@ -104,9 +117,11 @@ class FeatureStore:
             "SELECT fs.get_online_features(%s, %s)", (group, entity_id)).fetchone()[0]
 
     def quality_report(self, group: str) -> pd.DataFrame:
-        return self.query_df("SELECT * FROM fs.data_quality_report(%s)", (group,))
+        return self.query_df(
+            """SELECT feature, total_rows, null_rows, null_share, min_value, max_value
+               FROM fs.data_quality_report(%s)""", (group,))
 
-    def query_df(self, query: str, params: tuple | None = None) -> pd.DataFrame:
+    def query_df(self, query, params: tuple | None = None) -> pd.DataFrame:
         with self.conn.cursor() as cur:
             cur.execute(query, params)
             cols = [d.name for d in cur.description]

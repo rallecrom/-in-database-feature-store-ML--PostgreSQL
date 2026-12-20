@@ -56,15 +56,16 @@ def main() -> None:
     rows = []
 
     # --- online: с индексом (PK) и без ---
+    cols = ", ".join(["entity_id", "event_ts"] + fs.feature_names("txn_features"))
     fs.conn.execute("DROP TABLE IF EXISTS fs_data.online_noidx")
-    fs.conn.execute("CREATE TABLE fs_data.online_noidx AS SELECT * FROM fs_data.txn_features_online")
+    fs.conn.execute(f"CREATE TABLE fs_data.online_noidx AS SELECT {cols} FROM fs_data.txn_features_online")
     fs.conn.execute("ANALYZE fs_data.online_noidx; ANALYZE fs_data.txn_features_online")
     fs.conn.commit()
     rng = np.random.default_rng(1)
     ids = rng.integers(0, a.customers, 500).tolist()
     it = iter(ids * 3)
-    q_idx = "SELECT * FROM fs_data.txn_features_online WHERE entity_id = %s"
-    q_no = "SELECT * FROM fs_data.online_noidx WHERE entity_id = %s"
+    q_idx = f"SELECT {cols} FROM fs_data.txn_features_online WHERE entity_id = %s"
+    q_no = f"SELECT {cols} FROM fs_data.online_noidx WHERE entity_id = %s"
     for name, fn in [
         ("online: SQL, PK-индекс", lambda: fs.conn.execute(q_idx, (next(it),)).fetchone()),
         ("online: SQL, без индекса (seq scan)", lambda: fs.conn.execute(q_no, (next(it),)).fetchone()),
@@ -77,7 +78,9 @@ def main() -> None:
     # --- offline: время сборки PIT-выборки ---
     for n in (1000, 10000, len(labels)):
         fs.conn.execute("DROP TABLE IF EXISTS demo.l_sub")
-        fs.conn.execute("CREATE TABLE demo.l_sub AS SELECT * FROM demo.labels LIMIT %s", (n,))
+        fs.conn.execute(
+            "CREATE TABLE demo.l_sub AS "
+            "SELECT txn_id, entity_id, event_ts, amount, is_fraud FROM demo.labels LIMIT %s", (n,))
         fs.conn.execute("DROP TABLE IF EXISTS demo.t_sub")
         t = time.perf_counter()
         fs.conn.execute("SELECT fs.build_training_set('txn_features','demo.l_sub','demo.t_sub')")

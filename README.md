@@ -25,6 +25,7 @@ sql/02_functions.sql     функции feature store
 fsclient/                Python-клиент (psycopg)
 scripts/generate_data.py генератор данных антифрода
 scripts/run_pipeline.py  сквозной ML-пример
+scripts/demo.py          пошаговая демонстрация (для видео), ключ --pause
 scripts/benchmark.py     бенчмарки online-чтения и сборки выборок
 tests/                   pytest-тесты корректности
 results/                 результаты бенчмарков (CSV)
@@ -49,6 +50,7 @@ results/                 результаты бенчмарков (CSV)
 4. Запуск:
    ```powershell
    python scripts/run_pipeline.py     # ML-пример
+   python scripts/demo.py --pause     # пошаговая демонстрация (Enter — следующий шаг)
    python -m pytest -q tests          # тесты
    python scripts/benchmark.py        # бенчмарки -> results/benchmark_pgNN.csv
    ```
